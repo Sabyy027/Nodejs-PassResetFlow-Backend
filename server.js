@@ -4,8 +4,11 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
+//const nodemailer = require('nodemailer');
 const User = require('./models/User');
+const sgMail = require('@sendgrid/mail');
+
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 dotenv.config();
 const app = express();
@@ -14,15 +17,7 @@ app.use(express.json());
 
 mongoose.connect(process.env.MONGO_URI).then(() => console.log('MongoDB Connected')).catch(err => console.log(err));
 
-const transporter = nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: process.env.EMAIL_PORT,
-    secure: false, 
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-    },
-});
+
 
 app.post('/api/auth/register', async (req, res) => {
     try {
@@ -75,32 +70,26 @@ app.post('/api/auth/send-reset-otp', async (req, res) => {
 
     try {
         const user = await User.findOne({ email });
-
         if (!user) {
-            // Log if the user was not found
-            console.warn(`Database query result: User with email "${email}" NOT FOUND.`);
             return res.status(404).json({ error: 'User with this email does not exist.' });
         }
 
-        // Log if the user was found successfully
-        console.log(`Database query result: User "${email}" FOUND successfully.`);
-        console.log('User OTP from DB:', user.otp);
-        
-        console.log('Attempting to send email via Nodemailer...');
-        await transporter.sendMail({
-            from: `Your App <${process.env.EMAIL_USER}>`,
-            to: user.email,
+        // 👇 THIS IS THE NEW EMAIL SENDING LOGIC
+        const msg = {
+            to: user.email, // The recipient from the database
+            from: process.env.VERIFIED_SENDER, // Your verified sender email from SendGrid
             subject: 'Your Password Reset OTP',
-            text: `Your 4-digit OTP for password reset is: ${user.otp}`
-        });
+            text: `Your 4-digit OTP for password reset is: ${user.otp}`,
+        };
 
-        console.log('Email sent successfully!');
+        await sgMail.send(msg); // Send the email using SendGrid
+
         res.status(200).json({ message: 'OTP sent to your email.' });
-
     } catch (error) {
-        // Log any crash or error that occurs
-        console.error('---!! An error occurred in the try-catch block !!---');
-        console.error(error);
+        console.error('Error sending email with SendGrid:', error);
+        if (error.response) {
+            console.error(error.response.body)
+        }
         res.status(500).json({ error: 'A server error occurred while sending the OTP.' });
     }
 });
