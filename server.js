@@ -58,13 +58,35 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.post('/api/auth/send-reset-otp', async (req, res) => {
+    // --- Start of Debugging Block ---
+    console.log('--- "send-reset-otp" endpoint was hit ---');
+    console.log('Timestamp:', new Date().toISOString());
+    
+    // Log the entire request body to see what data is arriving
+    console.log('Received request body:', req.body);
+    
+    const { email } = req.body;
+    if (!email) {
+        console.error('Error: Email is missing from the request body.');
+        return res.status(400).json({ error: 'Email is required.' });
+    }
+    console.log(`Searching for user with email: "${email}"`);
+    // --- End of Debugging Block ---
+
     try {
-        const { email } = req.body;
         const user = await User.findOne({ email });
+
         if (!user) {
+            // Log if the user was not found
+            console.warn(`Database query result: User with email "${email}" NOT FOUND.`);
             return res.status(404).json({ error: 'User with this email does not exist.' });
         }
 
+        // Log if the user was found successfully
+        console.log(`Database query result: User "${email}" FOUND successfully.`);
+        console.log('User OTP from DB:', user.otp);
+        
+        console.log('Attempting to send email via Nodemailer...');
         await transporter.sendMail({
             from: `Your App <${process.env.EMAIL_USER}>`,
             to: user.email,
@@ -72,9 +94,14 @@ app.post('/api/auth/send-reset-otp', async (req, res) => {
             text: `Your 4-digit OTP for password reset is: ${user.otp}`
         });
 
+        console.log('Email sent successfully!');
         res.status(200).json({ message: 'OTP sent to your email.' });
+
     } catch (error) {
-        res.status(500).json({ error: 'Server error while sending OTP.' });
+        // Log any crash or error that occurs
+        console.error('---!! An error occurred in the try-catch block !!---');
+        console.error(error);
+        res.status(500).json({ error: 'A server error occurred while sending the OTP.' });
     }
 });
 
